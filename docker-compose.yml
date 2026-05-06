@@ -1,0 +1,71 @@
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: template_gateway
+    depends_on:
+      - frontend
+      - backend
+    ports:
+      - "${APP_PORT:-8080}:80"
+    networks:
+      - appnet
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: template_frontend
+    networks:
+      - appnet
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: template_backend
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-app_db}
+      POSTGRES_USER: ${POSTGRES_USER:-app_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app_password}
+      POSTGRES_HOST: ${POSTGRES_HOST:-db}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://app_user:app_password@db:5432/app_db}
+    depends_on:
+      - db
+    networks:
+      - appnet
+
+  worker:
+    build:
+      context: ./workers
+      dockerfile: Dockerfile
+    container_name: template_worker
+    environment:
+      BACKEND_HEALTH_URL: ${BACKEND_HEALTH_URL:-http://backend:8000/api/health}
+      WORKER_INTERVAL: ${WORKER_INTERVAL:-10}
+    depends_on:
+      - backend
+      - db
+    networks:
+      - appnet
+
+  db:
+    image: postgres:16-alpine
+    container_name: template_db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-app_db}
+      POSTGRES_USER: ${POSTGRES_USER:-app_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app_password}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    networks:
+      - appnet
+
+volumes:
+  db_data:
+
+networks:
+  appnet:
+    driver: bridge
